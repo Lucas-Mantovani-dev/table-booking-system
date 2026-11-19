@@ -285,6 +285,8 @@ def all_bookings() -> list:
 def min_scoring(minutes_difference: int) -> int:
     if minutes_difference == 0:
         return 100
+    elif 0 > minutes_difference >= -5:
+        return 85
     elif minutes_difference in (10, -10):
         return 85
     elif minutes_difference in (20, -20):
@@ -396,7 +398,7 @@ def walk_in_booking_options(request):
 
     booking_datetime_object = datetime.strptime(request.booking_datetime, str_format)
 
-    for interval in range(0, 5):
+    for interval in range(0, 6):
         candidate_datetime = booking_datetime_object + timedelta(minutes=interval)
         candidate_datetime = candidate_datetime.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -419,6 +421,6 @@ def walk_in_booking_options(request):
                         "score": 0
                     }
                 )
-                candidates_list.append(candidate)
+                candidates_list.append(candidate.copy())
 
     return scoring_system(candidates_list)
