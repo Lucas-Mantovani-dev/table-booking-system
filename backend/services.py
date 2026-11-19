@@ -351,7 +351,7 @@ def scoring_system(candidates_list: list) -> list:
     return options_list
 
 # GATHERS THE BEST ADVANCE BOOKING OPTIONS AND SEND THEM BACK TO FRONTEND IN A LIST
-def advance_booking_options(request):
+def advance_booking_options(request) -> list:
     database.db_init()
     str_format = "%Y-%m-%d %H:%M:%S"
     candidates_list = []
@@ -388,7 +388,7 @@ def advance_booking_options(request):
     return scoring_system(candidates_list)
 
 # GATHERS THE BEST WALK IN BOOKING OPTIONS AND SEND THEM BACK TO FRONTEND IN A LIST
-def walk_in_booking_options(request):
+def walk_in_booking_options(request) -> list:
     database.db_init()
     str_format = "%Y-%m-%d %H:%M:%S"
     candidates_list = []
@@ -424,3 +424,69 @@ def walk_in_booking_options(request):
                 candidates_list.append(candidate.copy())
 
     return scoring_system(candidates_list)
+
+def set_departure(booking_datetime: str, party_size: int) -> str:
+    str_format = "%Y-%m-%d %H:%M:%S"
+    estimated_dining = 130
+    booking_datetime_object = datetime.strptime(booking_datetime, str_format)
+
+    if 1 <= party_size <= 8:
+        if party_size in (1, 2):
+            estimated_dining = 70
+        elif party_size in (3, 4):
+            estimated_dining = 80
+        elif party_size in (5, 6):
+            estimated_dining = 110
+        else:
+            estimated_dining = 130
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid party size!"
+        )
+
+    departure_object = booking_datetime_object + timedelta(minutes=estimated_dining)
+    departure_str = datetime.strftime(departure_object, str_format)
+    return departure_str
+
+def create_order(request) -> dict:
+    database.db_init()
+
+    with closing(sqlite3.connect("restaurant")) as conn:
+        with conn:
+            cursor = conn.cursor()
+
+            cursor.execute(
+                """INSERT INTO bookings
+                (booking_name, party_size, table_number, booking_datetime, booking_type, estimated_departure)
+                VALUES (?, ?, ?, ?, ?, ?)
+                RETURNING *""",
+                (
+                    request.booking_name,
+                    request.party_size,
+                    request.table_number,
+                    request.booking_datetime,
+                    request.booking_type,
+                    set_departure(request.booking_datetime, request.party_size)
+                )
+            )
+
+            new_row = cursor.fetchone()
+            conn.commit()
+
+    if new_row:
+        return {
+            "booking_number": new_row[0],
+            "booking_name": new_row[1],
+            "party_size": new_row[2],
+            "table_number": new_row[3],
+            "booking_datetime": new_row[4],
+            "booking_type": new_row[5],
+            "estimated_departure": new_row[6],
+            "booking_status": new_row[7]
+        }
+    else:
+        raise HTTPException(
+            status_code=500,
+            detail="Something went wrong!"
+        )

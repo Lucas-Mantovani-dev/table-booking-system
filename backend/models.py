@@ -5,3 +5,9 @@ class BookingCheck(BaseModel):
     booking_type: str
     booking_datetime: str
 
+class CreateBooking(BaseModel):
+    table_number: int
+    booking_name: str
+    booking_type: str
+    booking_datetime: str
+    party_size: int

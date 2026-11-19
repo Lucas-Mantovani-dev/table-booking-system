@@ -23,3 +23,7 @@ def booking_availability(request: models.BookingCheck):
         return services.advance_booking_options(request)
     elif request.booking_type == "walk_in":
         return services.walk_in_booking_options(request)
+
+@app.post("/bookings")
+def create_booking(request: models.CreateBooking):
+    return services.create_order(request)

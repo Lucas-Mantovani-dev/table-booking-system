@@ -24,7 +24,7 @@ def db_init():
                 booking_datetime DATETIME NOT NULL,
                 booking_type TEXT NOT NULL,
                 estimated_departure DATETIME NOT NULL,
-                booking_status TEXT NOT NULL,
+                booking_status TEXT NOT NULL DEFAULT 'waiting',
                 CONSTRAINT fk_table
                 FOREIGN KEY (table_number) REFERENCES tables(table_number))"""
             )
