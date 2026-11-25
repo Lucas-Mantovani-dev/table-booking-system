@@ -24,6 +24,17 @@ def round_minutes(booking_datetime: str, walk_in: bool = False) -> str:
 
     return booking_datetime_object.strftime("%Y-%m-%d %H:%M:%S")
 
+# CHECKS TABLE'S AVAILABILITY AGAINST THEIR LAST BOOKING
+# RETURNS AN INTEGER VALUE WHICH IF IT'S NEGATIVE MEANS THAT TABLE IS CURRENTLY UNAVAILABLE, ELSE IT'S AVAILABLE
+def check_last(start_datetime: str, estimated_departure: str) -> int:
+    str_format = "%Y-%m-%d %H:%M:%S"
+    start_datetime_object = datetime.strptime(start_datetime, str_format)
+    estimated_departure_object = datetime.strptime(estimated_departure, str_format)
+
+    minutes_diff = int((estimated_departure_object - start_datetime_object).total_seconds() // 60)
+
+    return minutes_diff
+
 # CHECKS TABLE'S AVAILABILITY AGAINST THEIR NEXT BOOKING
 # RETURNS AN INTEGER VALUE WHICH IF IT'S 0 OR NEGATIVE MEANS THAT TABLE IS CURRENTLY RESERVED, ELSE IT'S AVAILABLE
 def check_availability(
@@ -95,7 +106,7 @@ def get_tables(party_size: int = 1) -> list:
 # RETURNS SAME LIST PROVIDED BUT WITH MORE DATA IN IT
 def tables_info(tables_list: list, start_datetime: str | None = None, party_size: int = 1) -> list:
     database.db_init()
-    tables_list = tables_list.copy()
+    new_tables_list = []
     if not start_datetime:
         now = datetime.now()
         formatted_datetime = now.strftime("%Y-%m-%d %H:%M:%S")
@@ -113,14 +124,15 @@ def tables_info(tables_list: list, start_datetime: str | None = None, party_size
             with conn:
                 cursor = conn.cursor()
 
-                for tables in tables_list:
+                for table in tables_list:
+                    temp_table = table.copy()
                     cursor.execute(
                         """SELECT booking_number, estimated_departure, booking_datetime, booking_status
                         FROM bookings
-                        WHERE booking_datetime < ? AND table_number = ? AND (booking_status = ? OR booking_status = ?)
+                        WHERE booking_datetime <= ? AND table_number = ? AND (booking_status = ? OR booking_status = ?)
                         ORDER BY booking_datetime ASC
                         LIMIT 1""",
-                        (formatted_datetime, tables["table_number"], "waiting", "ongoing")
+                        (formatted_datetime, table["table_number"], "waiting", "ongoing")
                     )
                     last_booking = cursor.fetchone()
 
@@ -130,59 +142,55 @@ def tables_info(tables_list: list, start_datetime: str | None = None, party_size
                         WHERE booking_datetime >= ? AND table_number = ? AND (booking_status = ? OR booking_status = ?)
                         ORDER BY booking_datetime ASC
                         LIMIT 1""",
-                        (formatted_datetime, tables["table_number"], "waiting", "ongoing")
+                        (formatted_datetime, table["table_number"], "waiting", "ongoing")
                     )
-                    query_outcome = cursor.fetchone()
-
-                    if not query_outcome:
-                        min_to_next = 200
-                    else:
-                        min_to_next = check_availability(formatted_datetime, query_outcome[2], party_size)
-
-                    if not last_booking:
-                        min_to_last = 200
-                    else:
-                        min_to_last = check_availability(last_booking[1], formatted_datetime, party_size)
-
-                    if not query_outcome and min_to_last > 0:
-                        tables.update(
+                    next_booking = cursor.fetchone()
+                    
+                    if not last_booking and not next_booking:
+                        temp_table.update(
                             {
                                 "table_status": "available",
                                 "estimated_departure": None,
                                 "booking_number": None
                             }
                         )
+                        new_tables_list.append(temp_table.copy())
+                        continue
+
+                    elif last_booking and check_last(formatted_datetime, last_booking[1]) > 0:
+                        temp_table.update(
+                            {
+                                "table_status": "ongoing",
+                                "estimated_departure": last_booking[1],
+                                "booking_number": last_booking[0]
+                            }
+                        )
+                        new_tables_list.append(temp_table.copy())
+                        continue
+
+                    elif next_booking and check_availability(formatted_datetime, next_booking[2], party_size) <= 0:
+                        temp_table.update(
+                            {
+                                "table_status": "waiting",
+                                "estimated_departure": next_booking[1],
+                                "booking_number": next_booking[0]
+                            }
+                        )
+                        new_tables_list.append(temp_table.copy())
+                        continue
 
                     else:
-                        if query_outcome[3] == "ongoing":
-                            tables.update(
-                                {
-                                    "table_status": "ongoing",
-                                    "estimated_departure": query_outcome[1],
-                                    "booking_number": query_outcome[0]
-                                }
-                            )
+                        temp_table.update(
+                            {
+                                "table_status": "available",
+                                "estimated_departure": None,
+                                "booking_number": None
+                            }
+                        )
+                        new_tables_list.append(temp_table.copy())
+                        continue
 
-                        else:
-                            if min_to_next <= 0:
-                                tables.update(
-                                    {
-                                        "table_status": "waiting",
-                                        "estimated_departure": query_outcome[1],
-                                        "booking_number": query_outcome[0]
-                                    }
-                                )
-
-                            elif min_to_next > 0 and min_to_last > 0:
-                                tables.update(
-                                    {
-                                        "table_status": "available",
-                                        "estimated_departure": None,
-                                        "booking_number": None
-                                    }
-                                )
-
-                return tables_list
+        return new_tables_list
 
 # GATHER TABLES LIST USING get_tables()
 # RETURNS EDITED TABLES LIST
@@ -365,12 +373,10 @@ def advance_booking_options(request) -> list:
         candidate_datetime = booking_datetime_object + timedelta(minutes=interval)
         candidate_datetime = candidate_datetime.strftime("%Y-%m-%d %H:%M:%S")
 
-        temp_candidates_list = tables_info(suitable_tables, candidate_datetime, request.party_size)
+        temp_candidates_list = tables_info(suitable_tables, candidate_datetime, request.party_size).copy()
 
         for candidate in temp_candidates_list:
             if candidate["table_status"] != "available":
-                ti = temp_candidates_list.index(candidate)
-                del temp_candidates_list[ti]
                 continue
 
             else:
@@ -425,6 +431,8 @@ def walk_in_booking_options(request) -> list:
 
     return scoring_system(candidates_list)
 
+# RECEIVES BOOKING DATETIME AND ITS PARTY SIZE AND CALCULATES THEIR ESTIMATED DEPARTURE
+# RETURNS THE ESTIMATED DEPARTURE AS STR
 def set_departure(booking_datetime: str, party_size: int) -> str:
     str_format = "%Y-%m-%d %H:%M:%S"
     estimated_dining = 130
@@ -449,10 +457,11 @@ def set_departure(booking_datetime: str, party_size: int) -> str:
     departure_str = datetime.strftime(departure_object, str_format)
     return departure_str
 
+# CREATES AND RETURNS NEW BOOKING
 def create_order(request) -> dict:
     database.db_init()
 
-    with closing(sqlite3.connect("restaurant")) as conn:
+    with closing(sqlite3.connect("restaurant.db")) as conn:
         with conn:
             cursor = conn.cursor()
 
