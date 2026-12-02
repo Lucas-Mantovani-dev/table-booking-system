@@ -412,8 +412,6 @@ def walk_in_booking_options(request) -> list:
 
         for candidate in temp_candidates_list:
             if candidate["table_status"] != "available":
-                ti = temp_candidates_list.index(candidate)
-                del temp_candidates_list[ti]
                 continue
 
             else:
