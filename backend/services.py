@@ -497,3 +497,31 @@ def create_order(request) -> dict:
             status_code=500,
             detail="Something went wrong!"
         )
+
+def change_booking_status(new_status: str, booking_number: int) -> dict:
+    database.db_init()
+    with closing(sqlite3.connect("restaurant.db")) as conn:
+        with conn:
+            cursor = conn.cursor()
+
+            cursor.execute(
+                """UPDATE bookings
+                SET booking_status = ?
+                WHERE booking_number = ?
+                RETURNING *""",
+                (new_status, booking_number)
+            )
+
+            response = cursor.fetchone()
+            conn.commit()
+
+    if not response:
+        raise HTTPException(
+            status_code=500,
+            detail="Something went wrong!"
+        )
+    else:
+        return {
+            "booking_number": response[0],
+            "booking_status": response[7]
+        }

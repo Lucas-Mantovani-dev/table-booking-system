@@ -11,3 +11,6 @@ class CreateBooking(BaseModel):
     booking_type: str
     booking_datetime: str
     party_size: int
+
+class ChangeStatus(BaseModel):
+    booking_status: str
