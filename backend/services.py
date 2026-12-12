@@ -525,3 +525,56 @@ def change_booking_status(new_status: str, booking_number: int) -> dict:
             "booking_number": response[0],
             "booking_status": response[7]
         }
+
+def search_parameters(qp_available: dict) -> list:
+    database.db_init()
+    ex_query = "SELECT * FROM bookings "
+    query_tuple = ()
+    count = 0
+
+    if qp_available:
+        for key, param in qp_available.items():
+            query_tba = ""
+            if count == 0:
+                query_tba += "WHERE "
+            else:
+                query_tba += "AND "
+
+            query_tba += f"{key} == ? "
+            query_tuple += (param,)
+            ex_query += query_tba
+
+    ex_query += "ORDER BY booking_datetime DESC"
+
+    with closing(sqlite3.connect("restaurant.db")) as conn:
+        with conn:
+            cursor = conn.cursor()
+
+            cursor.execute(
+                ex_query, query_tuple
+            )
+
+            response = cursor.fetchall()
+
+    if response:
+        tbr = []
+
+        for result in response:
+            tbr.append(
+                {
+                    "booking_number": result[0],
+                    "booking_name": result[1],
+                    "party_size": result[2],
+                    "table_number": result[3],
+                    "booking_datetime": result[4],
+                    "booking_type": result[5],
+                    "estimated_departure": result[6],
+                    "booking_status": result[7]
+                }
+            )
+        return tbr
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="No bookings found!"
+        )

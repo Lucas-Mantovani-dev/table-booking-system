@@ -37,3 +37,22 @@ def change_status(request: models.ChangeStatus, booking_number: int):
         )
     else:
         return services.change_booking_status(request.booking_status, booking_number)
+
+@app.get("/search_booking")
+def search_booking(
+    booking_number: int | None = None,
+    booking_name: str | None = None,
+    booking_datetime: str | None = None
+):
+    qp_available = {}
+
+    if booking_number:
+        qp_available["booking_number"] = booking_number
+
+    if booking_name:
+        qp_available["booking_name"] = booking_name
+
+    if booking_datetime:
+        qp_available["booking_datetime"] = booking_datetime
+
+    return services.search_parameters(qp_available)
