@@ -30,7 +30,7 @@ def create_booking(request: models.CreateBooking):
 
 @app.patch("/bookings/{booking_number}")
 def change_status(request: models.ChangeStatus, booking_number: int):
-    if request.booking_status not in ("waiting", "ongoing", "finish", "cancelled"):
+    if request.booking_status not in ("waiting", "ongoing", "finished", "cancelled"):
         raise HTTPException(
             status_code=400,
             detail="Invalid status!"

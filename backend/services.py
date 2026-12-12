@@ -330,8 +330,7 @@ def scoring_system(candidates_list: list) -> list:
         elif (candidate["table_seats"] - candidate["party_size"]) in (4, 5):
             candidate["score"] += 25
         elif (candidate["table_seats"] - candidate["party_size"]) > 5:
-            ti = candidates_list.index(candidate)
-            del candidates_list[ti]
+            candidate["score"] += 0
             continue
 
         booking_datetime_object = datetime.strptime(candidate["booking_datetime"], str_format)
@@ -543,6 +542,7 @@ def search_parameters(qp_available: dict) -> list:
             query_tba += f"{key} == ? "
             query_tuple += (param,)
             ex_query += query_tba
+            count += 1
 
     ex_query += "ORDER BY booking_datetime DESC"
 
